@@ -1,8 +1,9 @@
 @echo off
-cd /d "%~dp0dist"
-if not exist "SkinHelper.exe" (
-  echo [!] SkinHelper.exe not found. Run build.bat ChinaServer first.
+set "DIR=%~dp0"
+if not exist "%DIR%SkinHelper.exe" if exist "%DIR%dist\SkinHelper.exe" set "DIR=%DIR%dist\"
+if not exist "%DIR%SkinHelper.exe" (
+  echo [!] SkinHelper.exe not found.
   pause
   exit /b 1
 )
-start "" "SkinHelper.exe"
+start "" "%DIR%SkinHelper.exe"

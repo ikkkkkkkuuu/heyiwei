@@ -6,7 +6,7 @@
 
 // Diagnostics. Keep 0 for release: no file I/O, no %TEMP% artifacts.
 #ifndef SKIN_HELPER_DIAG
-#define SKIN_HELPER_DIAG 1
+#define SKIN_HELPER_DIAG 0
 #endif
 
 namespace diag {
