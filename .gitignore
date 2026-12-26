@@ -1,0 +1,12 @@
+dist/
+build/
+backup/
+captures/
+src/dll/R3nzSkin/
+*.obj
+*.pdb
+*.ipdb
+*.idb
+*.exp
+*.lib
+*.log
