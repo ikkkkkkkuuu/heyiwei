@@ -1,5 +1,17 @@
 #pragma once
 
+#include <mutex>
+
+#include "imgui/imgui.h"
+
+inline void drawSettingsTabs(const auto& drawItems)
+{
+	if (ImGui::BeginTabBar("TabBar", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTooltip)) {
+		drawItems();
+		ImGui::EndTabBar();
+	}
+}
+
 class GUI {
 public:
 	void render() noexcept;

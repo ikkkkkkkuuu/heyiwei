@@ -189,9 +189,9 @@ __declspec(safebuffers) static void WINAPI DllAttach([[maybe_unused]] LPVOID lp)
 	std::this_thread::sleep_for(500ms);
 
 	cheatManager.config->init();
-	cheatManager.config->load();
+	const bool loaded = cheatManager.config->load();
 	cheatManager.gui->is_open = cheatManager.config->isOpen;
-	cheatManager.logger->addLog("CFG loaded!\n");
+	cheatManager.logger->addLog(loaded ? "CFG loaded!\n" : "No usable configuration, using defaults.\n");
 
 	cheatManager.hooks->install();
 	diag::log("hooks installed\n");

@@ -101,7 +101,7 @@ void GUI::render() noexcept
 	ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize);
 	{
 		ImGui::rainbowText();
-		if (ImGui::BeginTabBar("TabBar", ImGuiTabBarFlags_Reorderable | ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTooltip)) {
+		drawSettingsTabs([&] {
 			if (player) {
 				if (ImGui::BeginTabItem("Local Player")) {
 					auto& values{ cheatManager.database->champions_skins[fnv::hash_runtime(player->get_character_data_stack()->model_str())] };
@@ -194,8 +194,8 @@ void GUI::render() noexcept
 				if (ImGui::Combo("Minion Skins:", &cheatManager.config->current_combo_minion_index, vector_getter_default, static_cast<void*>(&cheatManager.database->minions_skins), cheatManager.database->minions_skins.size() + 1))
 				{
 					cheatManager.config->current_minion_skin_index = cheatManager.config->current_combo_minion_index - 1;
-					cheatManager.config->save();
-					cheatManager.logger->addLog("[OK] Minion skin saved (combo %d).\n", cheatManager.config->current_combo_minion_index);
+					if (cheatManager.config->save())
+						cheatManager.logger->addLog("[OK] Minion skin saved (combo %d).\n", cheatManager.config->current_combo_minion_index);
 				}
 				ImGui::Separator();
 				if (ImGui::Combo("Order Turret Skins:", &cheatManager.config->current_combo_order_turret_index, vector_getter_default, static_cast<void*>(&cheatManager.database->turret_skins), cheatManager.database->turret_skins.size() + 1)) 
@@ -233,8 +233,8 @@ void GUI::render() noexcept
 					{
 						for (const auto& hash : name_hashes)
 							cheatManager.config->current_combo_jungle_mob_skin_index[hash] = fst->second;
-						cheatManager.config->save();
-						cheatManager.logger->addLog("[OK] %s skin saved.\n", name);
+						if (cheatManager.config->save())
+							cheatManager.logger->addLog("[OK] %s skin saved.\n", name);
 					}
 				}
 				footer();
@@ -317,7 +317,7 @@ void GUI::render() noexcept
 				footer();
 				ImGui::EndTabItem();
 			}
-		}
+		});
 	}
 	ImGui::End();
 }
