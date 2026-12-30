@@ -290,6 +290,13 @@ __declspec(safebuffers) BOOL APIENTRY DllMain(const HMODULE hModule, const DWORD
 	std::setlocale(LC_ALL, ".utf8");
 	g_self_module = hModule;
 
+	// Pin the module: the loader drops the hook and exits as soon as it is
+	// signalled, and the hook removal would otherwise unload us.
+	{
+		HMODULE pinned{ nullptr };
+		::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+			reinterpret_cast<LPCWSTR>(&DllAttach), &pinned);
+	}
 	// Thread start address spoofing via NtCreateThreadEx/RtlUserThreadStart did
 	// not reach DllAttach on this build; use the standard CRT thread.
 	::_beginthreadex(nullptr, 0u, reinterpret_cast<_beginthreadex_proc_type>(DllAttach), nullptr, 0u, nullptr);

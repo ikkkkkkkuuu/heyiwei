@@ -13,6 +13,46 @@
 #include "Offsets.hpp"
 #include "diag.hpp"
 
+[[nodiscard]] static std::uint8_t* scan_pattern(std::uint8_t* scanBytes, std::size_t sizeOfImage,
+	const std::int32_t* d, std::size_t s, const unsigned max_mismatch) noexcept
+{
+	MEMORY_BASIC_INFORMATION mbi{ nullptr };
+	const std::uint8_t* next_check_address{ nullptr };
+
+	for (auto i{ 0ul }; i < sizeOfImage - s; ++i) {
+		unsigned mismatches{ 0 };
+		bool found{ true };
+		for (auto j{ 0ul }; j < s; ++j) {
+			const auto current_address{ scanBytes + i + j };
+			if (current_address >= next_check_address) {
+				if (!::VirtualQuery(current_address, &mbi, sizeof(mbi))) {
+					found = false;
+					break;
+				}
+
+				if (mbi.Protect == PAGE_NOACCESS) {
+					i += reinterpret_cast<std::uintptr_t>(mbi.BaseAddress) + mbi.RegionSize - (reinterpret_cast<std::uintptr_t>(scanBytes) + i);
+					i--;
+					found = false;
+					break;
+				}
+				next_check_address = static_cast<std::uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
+			}
+
+			if (d[j] != -1 && scanBytes[i + j] != d[j]) {
+				if (++mismatches > max_mismatch) {
+					found = false;
+					break;
+				}
+			}
+		}
+
+		if (found)
+			return &scanBytes[i];
+	}
+	return nullptr;
+}
+
 [[nodiscard]] static std::uint8_t* find_signature(const wchar_t* szModule, const char* szSignature) noexcept
 {
 	const auto module{ ::GetModuleHandleW(szModule) };
@@ -51,39 +91,10 @@
 	const auto s{ patternBytes.size() };
 	const auto d{ patternBytes.data() };
 
-	MEMORY_BASIC_INFORMATION mbi{ nullptr };
-	const std::uint8_t* next_check_address{ nullptr };
-
-	for (auto i{ 0ul }; i < sizeOfImage - s; ++i) {
-		bool found{ true };
-		for (auto j{ 0ul }; j < s; ++j) {
-			const auto current_address{ scanBytes + i + j };
-			if (current_address >= next_check_address) {
-				if (!::VirtualQuery(current_address, &mbi, sizeof(mbi)))
-					break;
-
-				if (mbi.Protect == PAGE_NOACCESS) {
-					i += reinterpret_cast<std::uintptr_t>(mbi.BaseAddress) + mbi.RegionSize - (reinterpret_cast<std::uintptr_t>(scanBytes) + i);
-					i--;
-					found = false;
-					break;
-				} else {
-					next_check_address = static_cast<std::uint8_t*>(mbi.BaseAddress) + mbi.RegionSize;
-				}
-			}
-
-			if (scanBytes[i + j] != d[j] && d[j] != -1) {
-				found = false;
-				break;
-			}
-		}
-
-		if (found)
-			return &scanBytes[i];
-	}
-
-	return nullptr;
-
+	if (auto exact{ scan_pattern(scanBytes, sizeOfImage, d, s, 0) })
+		return exact;
+	// Quick-fix fallback: tolerate up to 2 changed bytes (small patch shifts).
+	return scan_pattern(scanBytes, sizeOfImage, d, s, 2);
 }
 
 void Memory::update(bool gameClient) noexcept

@@ -503,23 +503,21 @@ void Hooks::init() noexcept
 	}
 }
 
-static IDXGISwapChain* create_dummy_swapchain() noexcept
+static bool hook_shared_swapchain_vtable() noexcept
 {
-	static IDXGISwapChain* s_chain{ nullptr };
-	if (s_chain)
-		return s_chain;
+	static const wchar_t* kClass{ L"WorkerWindow" };
+	const auto hinst{ ::GetModuleHandleW(nullptr) };
 
-	static const wchar_t* kClass{ L"SH_DummyWnd" };
 	WNDCLASSEXW wc{ sizeof(wc) };
 	wc.lpfnWndProc = ::DefWindowProcW;
-	wc.hInstance = ::GetModuleHandleW(nullptr);
+	wc.hInstance = hinst;
 	wc.lpszClassName = kClass;
 	::RegisterClassExW(&wc);
 
 	const auto hwnd{ ::CreateWindowExW(0, kClass, L"", WS_OVERLAPPEDWINDOW, 0, 0, 8, 8,
-		nullptr, nullptr, wc.hInstance, nullptr) };
+		nullptr, nullptr, hinst, nullptr) };
 	if (!hwnd)
-		return nullptr;
+		return false;
 
 	DXGI_SWAP_CHAIN_DESC sd{};
 	sd.BufferCount = 1;
@@ -533,13 +531,34 @@ static IDXGISwapChain* create_dummy_swapchain() noexcept
 	ID3D11Device* device{ nullptr };
 	ID3D11DeviceContext* context{ nullptr };
 	IDXGISwapChain* chain{ nullptr };
-	if (FAILED(::D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-		nullptr, 0, D3D11_SDK_VERSION, &sd, &chain, &device, nullptr, &context)) || !chain)
-		return nullptr;
+	const auto created{ SUCCEEDED(::D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+		nullptr, 0, D3D11_SDK_VERSION, &sd, &chain, &device, nullptr, &context)) && chain };
 
-	// Device/context/chain are intentionally leaked for process lifetime.
-	s_chain = chain;
-	return s_chain;
+	bool hooked{ false };
+	if (created) {
+		auto vtbl{ *reinterpret_cast<void***>(chain) };
+		DWORD old{};
+		::VirtualProtect(&vtbl[8], sizeof(void*) * 6, PAGE_READWRITE, &old);
+		d3d_vtable::dxgi_present::m_original = reinterpret_cast<decltype(d3d_vtable::dxgi_present::m_original)>(vtbl[8]);
+		d3d_vtable::dxgi_resize_buffers::m_original = reinterpret_cast<decltype(d3d_vtable::dxgi_resize_buffers::m_original)>(vtbl[13]);
+		vtbl[8] = reinterpret_cast<void*>(&d3d_vtable::dxgi_present::hooked);
+		vtbl[13] = reinterpret_cast<void*>(&d3d_vtable::dxgi_resize_buffers::hooked);
+		::VirtualProtect(&vtbl[8], sizeof(void*) * 6, old, &old);
+		hooked = true;
+	}
+
+	// Clean up the throwaway: no device, swapchain, window or class remains.
+	// The patched vtable lives in dxgi.dll and stays valid.
+	if (chain)
+		chain->Release();
+	if (context)
+		context->Release();
+	if (device)
+		device->Release();
+	::DestroyWindow(hwnd);
+	::UnregisterClassW(kClass, hinst);
+
+	return hooked;
 }
 
 void Hooks::install() noexcept
@@ -554,22 +573,12 @@ void Hooks::install() noexcept
 		return;
 	}
 
-	// MaterialRegistry signature missing: get the shared IDXGISwapChain vtable
-	// from a throwaway swapchain and patch the two entries in place.
-	chain = create_dummy_swapchain();
-	if (!chain) {
+	// MaterialRegistry signature missing: borrow the shared IDXGISwapChain
+	// vtable from a throwaway swapchain, patch it, then tear the throwaway down.
+	if (!hook_shared_swapchain_vtable()) {
 		cheatManager.logger->addLog("DX11 swap chain not found (legacy DX9 mode?).\n");
 		::ExitProcess(EXIT_SUCCESS);
 	}
-
-	auto vtbl{ *reinterpret_cast<void***>(chain) };
-	DWORD old{};
-	::VirtualProtect(&vtbl[8], sizeof(void*) * 6, PAGE_READWRITE, &old);
-	d3d_vtable::dxgi_present::m_original = reinterpret_cast<decltype(d3d_vtable::dxgi_present::m_original)>(vtbl[8]);
-	d3d_vtable::dxgi_resize_buffers::m_original = reinterpret_cast<decltype(d3d_vtable::dxgi_resize_buffers::m_original)>(vtbl[13]);
-	vtbl[8] = reinterpret_cast<void*>(&d3d_vtable::dxgi_present::hooked);
-	vtbl[13] = reinterpret_cast<void*>(&d3d_vtable::dxgi_resize_buffers::hooked);
-	::VirtualProtect(&vtbl[8], sizeof(void*) * 6, old, &old);
 
 	cheatManager.logger->addLog("DX11 Hooked (shared vtable)!\n");
 }

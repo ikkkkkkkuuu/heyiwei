@@ -144,8 +144,13 @@ static bool inject_into(DWORD pid, const std::wstring& dll_path)
 		::PostMessageW(hwnd, WM_NULL, 0, 0);
 		::Sleep(100);
 	}
+	// Give DllMain time to pin the module before the hook is dropped.
+	::Sleep(2000);
 
-	std::wprintf(L"[+] hook installed (pid=%lu, tid=%lu)\n", pid, tid);
+	// No named objects left behind: drop the hook and exit the loader.
+	release_hook();
+
+	std::wprintf(L"[+] injected (pid=%lu, tid=%lu)\n", pid, tid);
 	return true;
 }
 
@@ -178,40 +183,20 @@ int wmain(int argc, wchar_t** argv)
 	const auto dll_path{ exe_directory() + kDllName };
 
 	std::wprintf(L"[*] waiting for %s ...\n", kGameName);
-	bool injected{ false };
-	DWORD hooked_pid{ 0 };
 
 	for (;;) {
 		const auto pid{ find_game_pid() };
 
 		if (!pid) {
-			if (injected) {
-				injected = false;
-				hooked_pid = 0;
-				release_hook();
-				std::wprintf(L"[*] game exited, waiting for next launch...\n");
-			}
 			::Sleep(1000);
 			continue;
 		}
 
-		if (injected && pid != hooked_pid) {
-			// 新进程（重连 / 重开）：旧钩子作废，重新注入
-			injected = false;
-			hooked_pid = 0;
-			release_hook();
+		if (inject_into(pid, dll_path)) {
+			std::wprintf(L"[+] done, exiting\n");
+			break;
 		}
-
-		if (!injected) {
-			if (inject_into(pid, dll_path)) {
-				injected = true;
-				hooked_pid = pid;
-			} else {
-				::Sleep(1000);
-			}
-		} else {
-			::Sleep(1000);
-		}
+		::Sleep(1000);
 	}
 
 	return 0;
