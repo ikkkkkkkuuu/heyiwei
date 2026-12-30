@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <string>
 
 #include "json/json.hpp"
 
@@ -13,9 +14,12 @@ using json = nlohmann::json;
 class Config {
 public:
 	void init() noexcept;
-	void save() noexcept;
-	void load() noexcept;
+	bool save() noexcept;
+	bool load() noexcept;
 	void reset() noexcept;
+
+	bool saveTo(const std::filesystem::path& file, const std::string& model) noexcept;
+	bool loadFrom(const std::filesystem::path& file, const std::string& model) noexcept;
 
 	KeyBind menuKey{ KeyBind(KeyBind::INSERT) };
 	KeyBind nextSkinKey{ KeyBind(KeyBind::PAGE_UP) };
@@ -48,5 +52,6 @@ public:
 	std::map<std::uint64_t, std::int32_t> current_combo_jungle_mob_skin_index;
 private:
 	std::filesystem::path path;
-	json config_json{ json() };
+	std::filesystem::path lastGoodFile;
+	json config_json;
 };
